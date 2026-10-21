@@ -11,8 +11,9 @@ SUCCESS_BORDER = (40, 200, 60)
 PLAIN_BORDER = (60, 60, 60)
 
 
-def label(img: np.ndarray, text: str, color) -> np.ndarray:
-    """A black strip with ``text`` at the top of the tile (unchanged if PIL is missing)."""
+def label(img: np.ndarray, text: str, color, bottom: str = "") -> np.ndarray:
+    """A black strip with ``text`` at the top of the tile, and one with ``bottom`` at the bottom if given
+    (unchanged if PIL is missing)."""
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -21,13 +22,17 @@ def label(img: np.ndarray, text: str, color) -> np.ndarray:
     d = ImageDraw.Draw(im)
     d.rectangle([0, 0, im.width, 14], fill=(0, 0, 0))
     d.text((3, 1), text, fill=color)
+    if bottom:
+        d.rectangle([0, im.height - 15, im.width, im.height], fill=(0, 0, 0))
+        d.text((3, im.height - 14), bottom, fill=(235, 235, 235))
     return np.asarray(im)
 
 
-def compose(frames: np.ndarray, tiles, success, time_s: float, tile_wh, per_row: int) -> np.ndarray:
+def compose(frames: np.ndarray, tiles, success, time_s: float, tile_wh, per_row: int, notes=None) -> np.ndarray:
     """Grid of camera images, one row per task.
 
-    frames: [num_envs, H, W, C] uint8; tiles: per row a list of (env_id, task name); success: per env bool.
+    frames: [num_envs, H, W, C] uint8; tiles: per row a list of (env_id, task name); success: per env bool;
+    notes: optional per env text for a strip at the bottom of the tile.
     Each tile gets a 4-pixel border (green while the env meets its success condition) and a label strip.
     """
     w, h = tile_wh
@@ -38,7 +43,8 @@ def compose(frames: np.ndarray, tiles, success, time_s: float, tile_wh, per_row:
             img = np.ascontiguousarray(frames[env_id][..., :3]).copy()
             border = SUCCESS_BORDER if success[env_id] else PLAIN_BORDER
             img[:4], img[-4:], img[:, :4], img[:, -4:] = border, border, border, border
-            cells.append(label(img, f"{task}  env {env_id}  t={time_s:4.1f}s", TASK_COLORS.get(task, (255, 255, 255))))
+            cells.append(label(img, f"{task}  env {env_id}  t={time_s:4.1f}s", TASK_COLORS.get(task, (255, 255, 255)),
+                               notes[env_id] if notes is not None else ""))
         while len(cells) < per_row:
             cells.append(np.zeros((h, w, 3), dtype=np.uint8))
         rows.append(np.concatenate(cells, axis=1))

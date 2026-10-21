@@ -10,7 +10,7 @@ Isaac Lab 官方 Factory 三個任務（插銷、齒輪、螺帽）和 Play2Perf
   - RULES 第 6 節：用訓練好的策略，在 3、128、4096 個環境記接觸、階段、等待。
   - 第 7 節：讀 PhysX 原始碼。
   - 10/07 開會的 TODO：Homo 的 advantage 標準化、分散算力、更細的剖析。
-  - RULES「每個實驗跑一次」的正式版（`rules_*`）：128、3、4096 個環境，含定期評估和影片。
+  - RULES「每個實驗跑一次」的正式版（`rules_*`）：128、3、4096 個環境，含定期評估和影片；4096 個環境另外跑了按任務標準化的 Hetero（`hetero_n4096_s0_ptadv`，2026-10-14）。
 - **Play2Perfect**（2026-10-13）：Homo／Hetero 訓練過（一個種子）。Hetero 跑完；Homo 在官方規模下 GPU 記憶體不夠、跑不完，當成結果。見 [Play2Perfect](#play2perfect進行中)。
 
 ## 環境
@@ -58,6 +58,8 @@ Isaac Lab 官方 Factory 三個任務（插銷、齒輪、螺帽）和 Play2Perf
 | `scripts/eval_policy.py` | 評估：每個任務單獨考、關掉隨機性 |
 | `scripts/analyze_runs.py`、`plot_groups.py` | 成功率、獎勵對步數和時間的表和圖；多個種子畫成平均和範圍；梯度圖 |
 | `scripts/record_video.py`、`render_offline.py` | 錄影：PhysX 記位置，MuJoCo 畫 |
+| `scripts/compare_videos.py` | 把兩三個影片並排（同一個任務在同一列），標題可以用中文，另外輸出一張封面圖 |
+| `scripts/compare_policies.py` | 兩個 Factory 存檔從同一組起點各跑一回合：手的路徑、零件最後停的位置、成功時間，以及在同一個狀況下兩個策略會做的動作（10/14 開會 TODO3） |
 | `scripts/bench_scene.py` | 亂數動作計時：聯集 vs 大 list、每個階段的時間、PhysX 統計 |
 | `scripts/bench_policy.py` | 訓練好的策略計時（RULES 第 6 節）：整個回合、接觸點數和階段、GPU 剖析視窗、固定任務數量、多程序同時起跑 |
 | `scripts/profile_step.py` | GPU 程式剖析（PyTorch 剖析器；也可以只開 Nsight 的錄製範圍） |

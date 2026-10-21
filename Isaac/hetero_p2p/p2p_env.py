@@ -117,6 +117,11 @@ class HeteroP2PEnv(PreciseAssemblyEnv):
         self._switch_countdown = int(after_steps)
         self._switch_task = self.next_homo_task() if task is None else int(task)
 
+    def set_task_targets(self, targets: torch.Tensor | None):
+        """Hetero with a changing allocation (``hetero_p2p/allocation.py``): env i switches to ``targets[i]`` at its
+        next reset, so no episode is cut. None keeps every env on its task."""
+        self._target_task = None if targets is None else targets.to(self.device, torch.long).clone()
+
     def pop_samples_per_task(self) -> list[int]:
         out = self._samples_per_task.tolist()
         self._samples_per_task.zero_()
@@ -249,6 +254,7 @@ class HeteroP2PEnv(PreciseAssemblyEnv):
         self.homo_task = int(self.cfg.assignment.homo_task)
         self._switch_countdown = None
         self._switch_task = None
+        self._target_task = None  # hetero with a changing allocation: each env's task from its next reset
         self._forced_reset = False
         self._samples_per_task = torch.zeros(self.num_tasks, dtype=torch.long, device=self.device)
         self._ep_return = torch.zeros(self.num_envs, device=self.device)
@@ -305,6 +311,11 @@ class HeteroP2PEnv(PreciseAssemblyEnv):
                 new = torch.full_like(env_ids, self.homo_task)
                 if bool((self.task_ids[env_ids] != new).any()):
                     self._set_task_rows(env_ids, new)  # env_max_goals follows in _reset_peg_episode
+            elif self._target_task is not None:  # HETERO with a changing allocation
+                new = self._target_task[env_ids]
+                change = self.task_ids[env_ids] != new
+                if bool(change.any()):
+                    self._set_task_rows(env_ids[change], new[change])
         super()._reset_idx(env_ids)
         # HETERO: the parts of the other tasks wait at their parking spots
         if hasattr(self, "_park"):

@@ -7,7 +7,8 @@
 * env steps collected per task, the Homo task;
 * episodes that ended during the epoch, summed per task and per SAPG block (``HeteroP2PEnv.pop_episode_stats``):
   count, full successes (every sub-goal reached, the official offline metric), sub-goal ratio, retract
-  successes, return, length. Episodes cut by a Homo switch are only counted (``forced``).
+  successes, return, length. Episodes cut by a Homo switch are only counted (``forced``);
+* with a progress allocation (``hetero_p2p/allocation.py``): envs per task, and the allocation at its updates.
 
 Every ``save_every`` epochs it saves a light checkpoint (policy and critic weights with their normalisers) for the
 periodic evaluation and videos of RULES section 8. rl_games' own checkpoints are left as they are (with the
@@ -26,8 +27,11 @@ from rl_games.common.algo_observer import AlgoObserver
 
 
 class P2PMetricsObserver(AlgoObserver):
-    def __init__(self, out_dir, env, step_timer=None, gpu=None, save_every: int = 0, epoch_end_hook=None):
+    def __init__(self, out_dir, env, step_timer=None, gpu=None, save_every: int = 0, epoch_end_hook=None,
+                 record_hook=None):
+        """``record_hook(epoch_rel, rec)`` runs before the record is written (e.g. ``allocation.ProgressAllocator``)."""
         super().__init__()
+        self.record_hook = record_hook
         self.out_dir = Path(out_dir)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.path = self.out_dir / "metrics.jsonl"
@@ -101,6 +105,8 @@ class P2PMetricsObserver(AlgoObserver):
         rec["episodes"] = self.env.pop_episode_stats()
         rec["lr"] = float(getattr(self.algo, "last_lr", float("nan")))
         rec.update(self.memory_guard())
+        if self.record_hook is not None:
+            self.record_hook(epoch_rel, rec)
         with open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
         self.check_collapse(rec)

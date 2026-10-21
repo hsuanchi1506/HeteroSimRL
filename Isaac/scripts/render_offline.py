@@ -5,6 +5,10 @@ The model is one mocap body per recorded rigid body, carrying that body's meshes
 are moved to that env's poses (env frame) and a free camera looks at the env's fixed-part tip. Parts that do
 not exist in an env (big-list scene) are moved out of sight.
 
+``--hold_success`` freezes a tile on the frame where its env first meets the success condition (green border
+from then on, "done at <t>s"), for tasks whose episode ends right after success (Play2Perfect). If the
+recording has ``progress`` / ``max_goals`` (Play2Perfect), each tile also shows the sub-goals reached.
+
 Runs outside Isaac Sim (numpy, mujoco, imageio-ffmpeg, pillow), e.g. on gputw1 in ``~/envs/render``:
 
     MUJOCO_GL=egl ~/envs/render/bin/python scripts/render_offline.py runs/video/union_zero.npz
@@ -110,6 +114,11 @@ def main():
                         help="Camera position relative to the fixed part's tip (m, env frame).")
     parser.add_argument("--per_task", type=int, default=None, help="Tiles per task (default: as recorded).")
     parser.add_argument("--ground_z", type=float, default=GROUND_Z, help="Ground plane height in the env frame.")
+    parser.add_argument("--row_dz", type=float, nargs="+", default=None,
+                        help="Raise the camera target by this much (m), one value per tile row (task); e.g. for a goal "
+                             "high above the fixed part.")
+    parser.add_argument("--hold_success", action="store_true",
+                        help="Freeze each tile on its env's first success frame (green border from then on).")
     args = parser.parse_args()
 
     z, meta = load(args.recording)
@@ -124,18 +133,29 @@ def main():
         tiles = [row[: args.per_task] for row in tiles]
     per_row = max(len(row) for row in tiles)
     tile_envs = sorted({e for row in tiles for e, _ in row})
+    dz = np.zeros(meta["num_envs"])
+    if args.row_dz is not None:
+        assert len(args.row_dz) == len(tiles), f"--row_dz needs {len(tiles)} values"
+        for row, v in zip(tiles, args.row_dz):
+            for e, _ in row:
+                dz[e] = v
 
     pos = {a: z[f"pos__{a}"] for a in meta["assets"]}
     quat = {a: z[f"quat__{a}"] for a in meta["assets"]}
     row_of = {a: {e: r for r, e in enumerate(info["rows_env"])} for a, info in meta["assets"].items()}
     body_idx = {a: {b: i for i, b in enumerate(info["body_names"])} for a, info in meta["assets"].items()}
     cam_target, success, times = z["cam_target"], z["success"], z["time"]
+    progress = z["progress"] if "progress" in z.files else None
+    max_goals = z["max_goals"] if "max_goals" in z.files else None
+    held = {}  # env -> time of its first success (--hold_success); its tile keeps that frame
 
     out = args.out or args.recording.with_suffix("")
     writer = Writer(out, 1.0 / meta["dt"])
     frames = np.zeros((meta["num_envs"], h, w, 3), dtype=np.uint8)
     for t in range(len(times)):
         for e in tile_envs:
+            if e in held:
+                continue
             for (asset, body), mid in mocap.items():
                 r = row_of[asset].get(e)
                 if r is None:
@@ -145,15 +165,28 @@ def main():
                 data.mocap_pos[mid] = pos[asset][t, r, b]
                 data.mocap_quat[mid] = quat[asset][t, r, b]  # w, x, y, z in both Isaac Lab and MuJoCo
             mujoco.mj_kinematics(model, data)
-            cam.lookat[:] = cam_target[t, e]
+            cam.lookat[:] = cam_target[t, e] + np.array([0.0, 0.0, dz[e]])
             renderer.update_scene(data, camera=cam)
             frames[e] = renderer.render()
-        writer.add(compose(frames, tiles, success[t].tolist(), float(times[t]), (w, h), per_row))
+            if args.hold_success and success[t, e]:
+                held[e] = float(times[t])
+        flags = success[t].tolist()
+        notes = [""] * meta["num_envs"]
+        for e in tile_envs:
+            goals = f"goals {progress[t, e]}/{max_goals[t, e]}" if progress is not None else ""
+            if e in held:
+                flags[e] = True
+                goals = f"goals {max_goals[t, e]}/{max_goals[t, e]}" if progress is not None else ""
+                goals = f"{goals}  done at {held[e]:.1f}s".strip()
+            notes[e] = goals
+        writer.add(compose(frames, tiles, flags, float(times[t]), (w, h), per_row, notes))
     writer.close()
     renderer.close()
     n_mesh = len(meta["meshes"])
     print(f"[INFO] {len(times)} frames, {len(tile_envs)} tiles, {n_mesh} meshes on {len(mocap)} bodies, "
           f"scene={meta.get('scene')} policy={meta.get('policy')}")
+    if args.hold_success:
+        print(f"[INFO] done (env: time s): {dict(sorted(held.items()))}")
 
 
 if __name__ == "__main__":

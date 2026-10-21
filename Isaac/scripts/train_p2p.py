@@ -13,6 +13,8 @@ counters (``--checkpoint_load_mode weights``). Those are the defaults here. What
 * the play checkpoint is widened for the one-hot first (``hetero_p2p/checkpoint_utils.py``);
 * ``--epochs`` PPO epochs after the checkpoint (the official config runs until stopped: max_epochs 1e6);
 * Homo switches task every ``--block`` epochs at a rollout boundary;
+* ``--alloc progress`` (Hetero, 2026-10-17): envs move to the tasks with the lowest training success, within a
+  floor and a cap per SAPG block (``hetero_p2p/allocation.py``); the default keeps env i on task i % 4;
 * metrics and light checkpoints (``hetero_p2p/train_utils.py``). No Hydra command line: every setting that
   differs from the two YAML files is an argument here and is written to run_info.json.
 
@@ -47,6 +49,14 @@ parser.add_argument("--seed", type=int, default=None, help="Default: the officia
 parser.add_argument("--block", type=int, default=40, help="Homo: switch task every this many epochs.")
 parser.add_argument("--first_task", type=int, default=0, help="Homo: task of the first block.")
 parser.add_argument("--problems", nargs="+", default=None, help="Default: the four released problems.")
+parser.add_argument("--alloc", choices=["fixed", "progress"], default="fixed",
+                    help="Hetero: fixed = env i runs task i %% num_tasks; progress = envs move to the tasks with the "
+                         "lowest training success (hetero_p2p/allocation.py).")
+parser.add_argument("--alloc_every", type=int, default=100, help="progress: epochs between allocation updates.")
+parser.add_argument("--alloc_floor", type=float, default=0.1, help="progress: smallest fraction of envs per task.")
+parser.add_argument("--alloc_cap", type=float, default=0.5, help="progress: largest fraction of envs per task.")
+parser.add_argument("--alloc_min_episodes", type=int, default=50,
+                    help="progress: a task with fewer episodes since the last update keeps its success estimate.")
 parser.add_argument("--checkpoint", default=None, help="Widened play checkpoint (checkpoint_utils.py).")
 parser.add_argument("--checkpoint_load_mode", choices=["resume", "weights"], default="weights",
                     help="weights: as the released stage-2 checkpoints (counters from 0, fresh optimiser).")
@@ -71,6 +81,7 @@ import isaacsimenvs  # noqa: E402, F401  (official gym registrations)
 from isaacsimenvs.utils.rlgames_utils import EnvStatsAlgoObserver, MultiObserver, register_rlgames_env  # noqa: E402
 
 from hetero_factory.rl_utils import GpuSampler, StepTimer, software_versions  # noqa: E402
+from hetero_p2p.allocation import ProgressAllocator  # noqa: E402
 from hetero_p2p.p2p_env import HeteroP2PEnv  # noqa: E402
 from hetero_p2p.p2p_env_cfg import HeteroP2PEnvCfg  # noqa: E402
 from hetero_p2p.train_utils import P2PMetricsObserver, make_homo_rollout_hook, write_json  # noqa: E402
@@ -148,6 +159,12 @@ def main():
     hook = None
     if args.mode == "homo":
         hook = make_homo_rollout_hook(env, args.block, int(cfg["horizon_length"]))
+    allocator = None
+    if args.alloc == "progress":
+        if args.mode != "hetero":
+            raise SystemExit("--alloc progress is for --mode hetero")
+        allocator = ProgressAllocator(env, every=args.alloc_every, floor=args.alloc_floor, cap=args.alloc_cap,
+                                      min_episodes=args.alloc_min_episodes)
     info = dict(
         mode=args.mode, num_envs=args.num_envs, seed=pcfg["seed"], tasks=list(env.task_names),
         problem_table=env.table_problem.summary(), homo=dict(block=args.block, first_task=args.first_task)
@@ -164,7 +181,12 @@ def main():
             f"SAPG block size {cfg['expl_coef_block_size']} (YAML: {official['expl_coef_block_size']}; the released "
             "stage-2 checkpoints: 2048)",
         ] + ([f"homo: every env runs one task; switch every {args.block} epochs at a rollout boundary"]
-             if args.mode == "homo" else ["hetero: env i runs task i % num_tasks"]),
+             if args.mode == "homo" else
+             ["hetero: env i runs task i % num_tasks" if allocator is None else
+              f"hetero with progress allocation (hetero_p2p/allocation.py): every {args.alloc_every} epochs envs move "
+              f"to the tasks with the lowest training success, each task between {args.alloc_floor} and "
+              f"{args.alloc_cap} of every SAPG block; an env switches at its next reset"]),
+        allocation=allocator.config() if allocator is not None else None,
         smoke_overrides=smoke or None,
         task_yaml=str(TASK_YAML), agent_yaml=str(AGENT_YAML), gpu=gpu.name, driver=gpu.driver,
         versions=software_versions(), env_create_time_s=env_create_time, argv=sys.argv,
@@ -173,7 +195,7 @@ def main():
 
     # ---- train
     metrics = P2PMetricsObserver(log_dir, env, step_timer=timer, gpu=gpu, save_every=args.save_every,
-                                 epoch_end_hook=hook)
+                                 epoch_end_hook=hook, record_hook=allocator)
     runner = Runner(MultiObserver([EnvStatsAlgoObserver(), metrics]))
     runner.load(agent_cfg)
     runner.reset()

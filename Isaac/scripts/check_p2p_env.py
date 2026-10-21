@@ -5,6 +5,10 @@
    active parts are where the official reset puts them (object above / on the table, hole on the table).
 2. Homo (``--homo``): a switch scheduled a few steps ahead resets every env to the next task, swaps the parked
    and active parts, and updates the task one-hot and the per-env values (sub-goal count, object scale).
+3. Hetero retargeting (``--retarget``, 2026-10-17, for ``hetero_p2p/allocation.py``): the first half of the envs
+   get the last task as their target; an env's task may change only on a step where it reset, every retargeted
+   env switches within ``--retarget_steps`` zero-action steps, and afterwards the one-hot, sub-goal counts and
+   parked parts are right.
 
 Prints one JSON summary; exits non-zero if a check fails.
 
@@ -29,6 +33,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--num_envs", type=int, default=24)
 parser.add_argument("--steps", type=int, default=60)
 parser.add_argument("--homo", action="store_true")
+parser.add_argument("--retarget", action="store_true")
+parser.add_argument("--retarget_steps", type=int, default=3000)
 parser.add_argument("--sim_device", default="cuda:0")
 parser.add_argument("--park_tol", type=float, default=2e-3, help="Allowed drift of a parked object (m).")
 AppLauncher.add_app_launcher_args(parser)
@@ -124,6 +130,37 @@ def main():
                                 object_scale=env._object_scale_per_env[0].tolist(),
                                 episodes=env.pop_episode_stats())
         ok &= after == [(before + 1) % env.num_tasks] and report["switch"]["onehot_ok"]
+
+    if args.retarget and not args.homo:
+        last = env.num_tasks - 1
+        half = env.num_envs // 2
+        targets = env.task_ids.clone()
+        targets[:half] = last
+        want = targets.clone()
+        env.set_task_targets(targets)
+        early, steps_used = 0, 0
+        for i in range(args.retarget_steps):
+            before = env.task_ids.clone()
+            obs, _r, term, trunc, _ = env.step(zero)
+            reset = (term | trunc).to(env.device)
+            changed = env.task_ids != before
+            early += int((changed & ~reset).sum())
+            steps_used = i + 1
+            if bool((env.task_ids == want).all()):
+                break
+        po, ph, pg = positions(env)
+        tp = env.table_problem
+        report["retarget"] = dict(
+            steps=steps_used, all_switched=bool((env.task_ids == want).all()), changes_without_reset=early,
+            second_half_unchanged=bool((env.task_ids[half:] == want[half:]).all()),
+            onehot_ok=bool((obs["policy"][:, -env.num_tasks:].argmax(-1) == env.task_ids).all()),
+            goals_ok=bool((env.env_max_goals == tp.num_goals[env.task_ids]).all()),
+            object_park_err=park_error(env, po, "object"), hole_park_err=park_error(env, ph, "hole"),
+            goal_park_err=park_error(env, pg, "goal"), active_object_z=active_stats(env, po),
+            active_hole_z=active_stats(env, ph), tasks=env.task_ids.tolist())
+        r = report["retarget"]
+        ok &= (r["all_switched"] and r["changes_without_reset"] == 0 and r["second_half_unchanged"] and r["onehot_ok"]
+               and r["goals_ok"] and all(d is None or d < args.park_tol for d in r["object_park_err"]))
     report["ok"] = bool(ok)
     print("CHECK_JSON " + json.dumps(report), flush=True)
     return 0 if ok else 1

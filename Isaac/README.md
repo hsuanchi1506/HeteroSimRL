@@ -11,7 +11,7 @@ Homo and Hetero versions of the official Isaac Lab Factory tasks (PegInsert, Gea
   - RULES section 6 with trained policies at 3 / 128 / 4096 envs: contacts, contact phases and waiting.
   - Section 7: reading the PhysX source.
   - The TODOs from the 2026-10-07 meeting: advantage normalisation for Homo, splitting the simulation over processes, finer profiling.
-  - The RULES "run once" set (`rules_*`) at 128, 3 and 4096 envs, with periodic evaluation and videos.
+  - The RULES "run once" set (`rules_*`) at 128, 3 and 4096 envs, with periodic evaluation and videos; at 4096 envs also Hetero with per-task normalisation (`hetero_n4096_s0_ptadv`, 2026-10-14).
 - **Play2Perfect** (2026-10-13): Homo/Hetero trained (one seed). Hetero finished; Homo runs out of GPU memory at the official scale (kept as a result). See [Play2Perfect](#play2perfect-in-progress) and [results/README.md](results/README.md).
 
 ## Setup
@@ -62,6 +62,8 @@ Checked so far:
 | `scripts/eval_policy.py` | Evaluation: each task separately, deterministic actions |
 | `scripts/analyze_runs.py`, `plot_groups.py` | Success and return vs env steps and wall-clock; groups of seeds as mean and range; gradient figures |
 | `scripts/record_video.py`, `render_offline.py` | Videos: poses from PhysX, drawn with MuJoCo |
+| `scripts/compare_videos.py` | Two or three tiled videos side by side (rows line up by task), titles in any language, plus a poster frame |
+| `scripts/compare_policies.py` | Two Factory checkpoints from the same start states: fingertip paths, where the held part ends, success time, and each policy's action on the other's observations (meeting 2026-10-14, TODO3) |
 | `scripts/bench_scene.py` | Random-action timing: union vs big list, per-stage times, PhysX statistics |
 | `scripts/bench_policy.py` | Trained-policy timing (RULES section 6): whole episodes, contact points and phases, profiling windows, fixed task counts, synchronised start of several processes |
 | `scripts/profile_step.py` | Kernel profile with the PyTorch profiler, or a capture range for Nsight Systems |

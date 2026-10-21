@@ -1,6 +1,6 @@
 # Isaac / PhysX results (by RULES section)
 
-Status 2026-10-10. Chinese version: [README.zh-TW.md](README.zh-TW.md). How to run: [../README.md](../README.md). Raw logs, checkpoints and videos are on gputw1 and are not in the repository.
+Status 2026-10-14. Chinese version: [README.zh-TW.md](README.zh-TW.md). How to run: [../README.md](../README.md). Raw logs, checkpoints and videos are on gputw1 and are not in the repository.
 
 ## 1. Task families
 
@@ -98,23 +98,26 @@ Line: mean of the seeds; band: lowest to highest seed. Return vs steps and time:
   Hetero simulates 4% longer, less than the 7% of section 6, because the untrained policies rarely insert the parts. Homo's time excludes a 7.1 h pause (the GPU guard stopped the run while another user's job started).
 - **4096 envs** (RULES runs, official 200 epochs, 105 M env steps): **Hetero clearly beats Homo**, unlike at 128 envs.
 
-  | Epoch | Hetero (official), deterministic eval | Homo |
-  |---|---|---|
-  | 40 | 28 / 62 / 9% | 27 / 0 / 18% |
-  | 80 | 97 / 86 / 89% | 52 / 20 / 46% |
-  | 200 | 97 / 83 / 97% | 85 / 42 / 96% |
-
-  | Group | Total | Simulation | GPU memory (max) |
+  | Epoch, deterministic eval | Hetero (official) | Hetero (per-task normalisation, added 10/14) | Homo |
   |---|---|---|---|
-  | Hetero | 23.0 h | 17.5 h | 37.5 GB |
-  | Homo | 21.3 h | 15.8 h | 32.7 GB |
+  | 40 | 28 / 62 / 9% | **98 / 87 / 92%** | 27 / 0 / 18% |
+  | 80 | 97 / 86 / 89% | 100 / 74 / 94% | 52 / 20 / 46% |
+  | 200 | 97 / 83 / 97% | **99 / 95 / 94%** | 85 / 42 / 96% |
+
+  | Group | Total | Simulation | GPU memory (max) | Hours to 80% training success |
+  |---|---|---|---|---|
+  | Hetero (official) | 23.0 h | 17.5 h | 37.5 GB | 5.3 / 5.3 / 8.3 |
+  | Hetero (per-task) | 23.9 h | 18.3 h | 46.8 GB | **3.5 / 4.3 / 3.1** |
+  | Homo | 21.3 h | 15.8 h | 32.7 GB | 15.4 / never / 12.3 |
 
   - Hetero learns peg and gear much faster, per sample and per hour, although it simulates 11% longer (as at 128 envs). Homo's gear stays low (training success 65% in the last fifth, deterministic 42% at epoch 200). Nut is similar.
   - Hetero's nut did not drop in the deterministic evaluation here (97%), unlike seed 0 at 128 envs (62%). One seed each: scale or luck cannot be told apart.
   - Why Homo falls behind at 4096 envs is not established. An inference: the minibatch stays 512, so an epoch at 4096 envs has 32 times the gradient steps, and a Homo block (4 epochs on one task) becomes thousands of single-task steps, which favours forgetting. Homo's gear curve keeps rising and falling, consistent with this, but it is not tested.
   - Homo's update-to-update cosine is 0.04 across a switch and 0.14 within a task (128 envs: -0.30 and +0.27).
+  - **Hetero with per-task normalisation** (`hetero_n4096_s0_ptadv`, 10/13-10/14; Homo normalises per task by construction, so this is the like-for-like pair): fastest on all three tasks, per sample and per hour. It reaches 80% 1.2-2.6 times sooner than official Hetero (most on the nut) and 3.9-4.4 times sooner than Homo, around epoch 30 instead of 50-150, and ends highest (99 / 95 / 94% at epoch 200). Its gear evaluation dips mid-run (74% at epoch 80) while training success stays near 95%, as official Hetero's does.
+  - Its simulation took 0.8 h longer than official Hetero's: epochs 20-40 simulate 326 s against 273 s (official Hetero) and 238 s (Homo); from epoch 80 all three are about 330 s. An inference: it learns earlier, so it starts inserting the parts, the most expensive steps, earlier. The training-time gap to Homo (16% here) therefore mixes learning progress into speed; with one fixed policy the mixed step costs 8% more at 4096 envs (section 6). Play2Perfect video recording overlapped epochs 10-15 (about 5 min in total, not subtracted).
 
-  ![4096 envs](figures/rules_n4096_success.png)
+  ![4096 envs, three groups](figures/rules_n4096_success.png)
 
 ## 5. Gradients (128 envs)
 
@@ -209,6 +212,8 @@ Line: mean of the seeds; band: lowest to highest seed. Return vs steps and time:
   - **Normalising the tasks together hurts both.** Hetero loses the nut task. Homo learns peg and gear more slowly, and on gear all three seeds end below official Homo's worst seed (64-74% vs 75%).
   - **With per-task normalisation, Hetero and Homo end equal**, and Hetero learns faster early. When both normalise per task, mixing the tasks costs nothing in learning.
   - **Measured shift**: in the first 50 epochs, pooling moves the mean advantage of a Homo rollout by +0.25 (peg), +0.37 (gear) and -0.44 (nut); later it stays near 0. Why Hetero and Homo lose different tasks is still open.
+  - **Caveat**: pooled Homo only approximates Hetero's joint normalisation. Homo trains one task at a time, so the other tasks' latest rollouts are 1-8 epochs old, collected with an older policy. The pooled cell shows the direction (joint normalisation hurts both); the conclusion rests on the per-task column, where both sides normalise the same way.
+  - **At 4096 envs** (one seed, per-task Hetero only): per-task Hetero learns all three tasks by about epoch 30 and ends at 99 / 95 / 94%, ahead of both official Hetero and Homo (section 4). The pooled-Homo cell was not run at 4096 envs.
 
   ![2x2 of normalisation](figures/todo1_success.png)
 - **TODO2** (split the simulation over several processes on one GPU): **no gain; one mixed process is fastest** at every scale. Env steps per second, all tasks together:
