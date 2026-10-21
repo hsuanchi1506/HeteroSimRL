@@ -3,7 +3,8 @@
 
 Recorded assets: the robot, the table, and every task's object, receptive part (hole) and goal marker. A part
 that is parked in an env (another task's) is written far below the scene, so the renderer never shows it. The
-camera target is each env's hole; the success flag is "every sub-goal reached" (the official offline metric).
+camera target is each env's hole; the success flag is "every sub-goal reached" (the official offline metric),
+``progress`` the sub-goals reached so far in the episode and ``max_goals`` the env's number of sub-goals.
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ class P2PPoseRecorder:
                 self._mesh_arrays.append((v, f))
         self.pos = {n: [] for n in self.assets}
         self.quat = {n: [] for n in self.assets}
-        self.cam_target, self.success, self.time = [], [], []
+        self.cam_target, self.success, self.progress, self.max_goals, self.time = [], [], [], [], []
 
     @torch.inference_mode()
     def record(self, time_s: float):
@@ -80,6 +81,8 @@ class P2PPoseRecorder:
             self.quat[name].append(asset.data.body_quat_w.cpu().numpy().astype(np.float32))  # w, x, y, z
         self.cam_target.append(env.hole_pos.cpu().numpy().astype(np.float32))  # env frame
         self.success.append((env._successes >= env.env_max_goals).cpu().numpy())
+        self.progress.append(env._successes.cpu().numpy().astype(np.int16))  # sub-goals reached this episode
+        self.max_goals.append(env.env_max_goals.cpu().numpy().astype(np.int16))
         self.time.append(float(time_s))
 
     def save(self, path, extra: dict | None = None) -> Path:
@@ -89,6 +92,7 @@ class P2PPoseRecorder:
             mesh_verts=np.concatenate([v for v, _ in self._mesh_arrays]),
             mesh_faces=np.concatenate([f for _, f in self._mesh_arrays]),
             cam_target=np.stack(self.cam_target), success=np.stack(self.success), time=np.asarray(self.time),
+            progress=np.stack(self.progress), max_goals=np.stack(self.max_goals),
         )
         for name in self.assets:
             arrays[f"pos__{name}"] = np.stack(self.pos[name])

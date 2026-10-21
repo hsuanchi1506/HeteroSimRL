@@ -8,6 +8,9 @@ SAPG player, deterministic; every env's FIRST episode is one trial; trials that 
 holds all four tasks (``--per_task`` envs each, env i on task i % 4, so the policy sees its task one-hot), and
 the checkpoint may be a light one written by ``train_p2p.py`` (weights only).
 
+``--drop_collision`` / ``--cylinders_as_mesh`` (``hetero_p2p/urdf_patch.py``): the same evaluation with changed
+collision shapes, to check that a faster scene keeps the official policies' success.
+
     cd ~/play2perfect && ~/envs/p2p/bin/python ~/HeteroSimRL/Isaac/scripts/eval_p2p.py --headless \\
         --checkpoint ~/runs/p2p_train/<run>/light/ep002000.pth --out ~/runs/p2p_eval/<run>_ep2000.json
 """
@@ -35,6 +38,9 @@ parser.add_argument("--steps", type=int, default=2500, help="Official default.")
 parser.add_argument("--min_episode_steps", type=int, default=100, help="Official default.")
 parser.add_argument("--goal_mode", default="preInsertAndFinal")
 parser.add_argument("--problems", nargs="+", default=None)
+parser.add_argument("--drop_collision", nargs="*", default=[], help="object:PATTERN or hole:PATTERN (urdf_patch.py)")
+parser.add_argument("--cylinders_as_mesh", action="store_true", help="<cylinder> collisions -> convex prisms.")
+parser.add_argument("--prism_sides", type=int, default=24)
 parser.add_argument("--rl_device", default="cuda:0")
 parser.add_argument("--sim_device", default="cuda:0")
 AppLauncher.add_app_launcher_args(parser)
@@ -52,6 +58,7 @@ from rl_games.torch_runner import Runner, _load_checkpoint_weights  # noqa: E402
 
 from hetero_p2p.p2p_env import HeteroP2PEnv  # noqa: E402
 from hetero_p2p.p2p_env_cfg import HeteroP2PEnvCfg  # noqa: E402
+from hetero_p2p.urdf_patch import patch_problem_specs  # noqa: E402
 
 REPO = Path(isaacsimenvs.__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -63,6 +70,7 @@ AGENT = "rl_games_sapg_cfg_entry_point"
 
 def main():
     t0 = time.perf_counter()
+    patch_problem_specs(args.drop_collision, args.cylinders_as_mesh, args.prism_sides)
     cfg = HeteroP2PEnvCfg()
     with open(REPO / "isaacsimenvs" / "cfg" / "task" / "PreciseAssembly.yaml") as f:
         overlay = yaml.safe_load(f) or {}
@@ -120,7 +128,8 @@ def main():
         step += 1
 
     valid = done_once & (first_len >= args.min_episode_steps)
-    out = dict(checkpoint=args.checkpoint, per_task=args.per_task, steps_run=step, eval_time_s=None, tasks={})
+    out = dict(checkpoint=args.checkpoint, per_task=args.per_task, steps_run=step, eval_time_s=None,
+               drop_collision=args.drop_collision, cylinders_as_mesh=args.cylinders_as_mesh, tasks={})
     for t, name in enumerate(env.task_names):
         m = task_of == t
         v = valid & m

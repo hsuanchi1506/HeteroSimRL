@@ -208,7 +208,10 @@ Homo and Hetero versions of the four Play2Perfect assembly tasks (tight insertio
 | `scripts/eval_p2p.py` | Per-task success with the official offline method (first episode per env, deterministic, randomisation off) |
 | `scripts/check_p2p_env.py` | Checks: parking, active parts, Homo switch |
 | `scripts/plot_p2p.py` | Success and return per task vs env steps and wall-clock (all envs or SAPG's last block) |
-| `hetero_p2p/pose_record_p2p.py`, `scripts/record_video_p2p.py` | Videos as for Factory: poses from PhysX (parked parts hidden), drawn by `render_offline.py --ground_z 0`. The mesh export now also reads USD boxes, cylinders and spheres (Play2Perfect's table, L-peg and hole are boxes) |
+| `scripts/profile_p2p.py` | GPU kernels of a Play2Perfect step per task mix (PyTorch profiler, grouped by PhysX stage); almost all of screwing's step time is one narrowphase kernel, `convexCoreTrimeshNphase` |
+| `hetero_p2p/urdf_patch.py` | Collision changes for diagnosis (`--drop_collision`, `--cylinders_as_mesh` of `profile_p2p.py`, `eval_p2p.py`, `record_video_p2p.py`): temporary URDF copies with collisions removed, or `<cylinder>` collisions as convex prisms |
+| `scripts/screw_contact/` | Meeting 2026-10-14 TODO4: why screwing makes every Hetero step slow (the fixture's three exact cylinders against the leg's thread mesh), the prism test, and the thread sinking into the cylinders. Commands (`run.sh`), analysis scripts and results in its [README](scripts/screw_contact/README.md) |
+| `hetero_p2p/pose_record_p2p.py`, `scripts/record_video_p2p.py` | Videos as for Factory: poses from PhysX (parked parts hidden), drawn by `render_offline.py --ground_z 0`. The mesh export now also reads USD boxes, cylinders and spheres (Play2Perfect's table, L-peg and hole are boxes). The recording also keeps the sub-goals reached per env; `--seed` (default 0) gives every checkpoint the same start states. `render_offline.py --hold_success` freezes a tile, green, on its env's first full success (Play2Perfect resets right after success, so the green border would only flash) and shows the goal counter |
 
 ```bash
 cd ~/HeteroSimRL/Isaac && python -m hetero_p2p.checkpoint_utils     ~/play2perfect/pretrained_policy/model.pth ~/runs/p2p_ckpt/play_onehot4.pth --n_new 4

@@ -204,7 +204,10 @@ Play2Perfect 四個組裝任務（緊配合插入、橫樑組裝第一步和第�
 | `scripts/eval_p2p.py` | 每個任務的成功率，用官方的離線評估方法（每個環境只算第一回合、不隨機、關掉擾動） |
 | `scripts/check_p2p_env.py` | 檢查：停放、在用的零件、Homo 換任務 |
 | `scripts/plot_p2p.py` | 每個任務的成功率、獎勵對步數和時間（全部環境，或只看 SAPG 最後一組） |
-| `hetero_p2p/pose_record_p2p.py`、`scripts/record_video_p2p.py` | 錄影，做法跟 Factory 一樣：PhysX 記位置（停放的零件不畫），再用 `render_offline.py --ground_z 0` 畫。匯出網格的程式現在也讀 USD 的方塊、圓柱、球（Play2Perfect 的桌子、L 型插銷和孔都是方塊） |
+| `scripts/profile_p2p.py` | Play2Perfect 每種任務組合一步裡的 GPU 程式（PyTorch 剖析器，照 PhysX 的階段分組）；鎖螺絲每步的時間幾乎都在一個找接觸點的程式 `convexCoreTrimeshNphase` |
+| `hetero_p2p/urdf_patch.py` | 診斷用的碰撞形狀修改（`profile_p2p.py`、`eval_p2p.py`、`record_video_p2p.py` 的 `--drop_collision`、`--cylinders_as_mesh`）：URDF 暫存複本，拿掉碰撞形狀，或把 `<cylinder>` 換成凸多邊形柱 |
+| `scripts/screw_contact/` | 10/14 開會 TODO4：為什麼鎖螺絲讓 Hetero 每一步都變慢（底座 3 根精確圓柱碰桌腳螺紋網格）、24 邊柱子的測試、螺紋陷進圓柱。指令（`run.sh`）、分析程式和結果見[資料夾的 README](scripts/screw_contact/README.zh-TW.md) |
+| `hetero_p2p/pose_record_p2p.py`、`scripts/record_video_p2p.py` | 錄影，做法跟 Factory 一樣：PhysX 記位置（停放的零件不畫），再用 `render_offline.py --ground_z 0` 畫。匯出網格的程式現在也讀 USD 的方塊、圓柱、球（Play2Perfect 的桌子、L 型插銷和孔都是方塊）。錄影也記每個環境完成幾個子目標；`--seed`（預設 0）讓每個存檔的起始狀態一樣。`render_offline.py --hold_success`：環境第一次全部完成時，那一格停在那一刻、框變綠，並顯示目標進度（Play2Perfect 完成後馬上重設，不停住的話綠框只會閃一下） |
 
 指令見英文版。
 
