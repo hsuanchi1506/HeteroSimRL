@@ -1,0 +1,45 @@
+# Outputs of training / evaluation / timing: keep them out of git
+runs/
+logs/
+outputs/
+nsys/
+*.log
+*.out
+events.out.tfevents.*
+
+# checkpoints and large data
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.npz
+*.npy
+*.csv
+*.json
+*.sqlite
+*.nsys-rep
+*.qdrep
+
+# videos and images
+*.mp4
+*.gif
+*.webm
+*.avi
+*.png
+*.jpg
+*.jpeg
+
+# Python
+__pycache__/
+*.pyc
+*.bak*
+*.new
+
+# notes, assistant / editor settings
+*.md
+!README.md
+[Cc][Ll][Aa][Uu][Dd][Ee].md
+AGENTS.md
+.[c]laude/
+.vscode/
+.idea/
