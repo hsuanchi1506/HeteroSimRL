@@ -7,7 +7,10 @@ Per run: per-term reward sums per finished episode (weight x term x dt, as the r
 success (the task's own Metrics/success_rate flag), termination counts, NaN / Inf in observations and rewards,
 fraction of steps with thumb+finger "contact", cloth COM height above its start. Writes --out JSON.
 
-    python act_sanity.py --mode script --num_envs 32 --steps 300 --out X.json presets=ik
+    python act_sanity.py --mode script --num_envs 32 --steps 300 --out X.json presets=ik env.curriculum.gravity=null
+
+Add ``env.curriculum.gravity=null``: without it the gravity curriculum restarts at -0.0001 in every new process, so the
+cloth is almost weightless for the first episodes (2026-12-16 gravity audit).
 """
 
 from __future__ import annotations

@@ -5,7 +5,11 @@ selector (``physics=physx`` / ``physics=newton_mjwarp_vbd_proxy`` / ...). Set up
 step: decimation physics steps plus managers) is timed with a CUDA sync before and after.
 
     ~/envs/isaaclab3/bin/python il3_bench.py --task Isaac-Lift-Cloth-Franka --num_envs 256 --steps 200 \\
-        --out ~/runs/isaaclab3/cloth_newton_n256 --headless physics=newton_mjwarp_vbd_proxy
+        --out ~/runs/isaaclab3/cloth_newton_n256 --headless physics=newton_mjwarp_vbd_proxy env.curriculum.gravity=null
+
+Lift tasks (cloth / cable / soft): add ``env.curriculum.gravity=null``. Otherwise the gravity curriculum restarts at
+-0.0001 in every new process and the timed steps run at near-zero gravity (2026-12-16 gravity audit). Time only after
+the first env reset (warm-up >= 168 steps), because the new gravity is applied only when an env resets.
 """
 
 from __future__ import annotations

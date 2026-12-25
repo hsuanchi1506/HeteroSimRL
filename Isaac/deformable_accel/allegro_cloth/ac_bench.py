@@ -19,7 +19,11 @@ No policy, no training. Built on ~/cloth/il3_bench.py (same timing: CUDA sync be
   inside = particle centre inside a robot shape (sdf < 0); touch = sdf < particle radius + 1 mm (contact happening).
 * --probe: print bodies / shapes / layout and exit after a few steps (no timing).
 
-    python ac_bench.py --task AC-Lift-Cloth-KukaAllegro --num_envs 2048 --steps 300 --out X --headless
+    python ac_bench.py --task AC-Lift-Cloth-KukaAllegro --num_envs 2048 --warmup 170 --steps 300 --out X --headless \\
+        env.curriculum.gravity=null
+
+Add ``env.curriculum.gravity=null``: without it the gravity curriculum restarts at -0.0001 in every new process, so the
+cloth is almost weightless while timed (2026-12-16 gravity audit); warm up past the first env reset (>= 168 steps).
 """
 
 from __future__ import annotations

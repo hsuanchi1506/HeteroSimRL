@@ -5,6 +5,9 @@
 #   e.g. KEEP=finger_pad PADS=mass scripts/timing.sh Isaac-Lift-Cloth-Franka 3 logs/.../model_400.pt
 #   NSYS=1 also records 40 s of Nsight Systems with NVTX ranges (il3_nvtx.py) after a 240 s delay; analyse with
 #   python tools/nsys_ana.py <file>.sqlite
+# Gravity: the train line below does NOT pass env.curriculum.gravity=null. Resuming from a checkpoint restarts the
+#   gravity curriculum at -0.0001, so the 31 timed iterations run at about -0.14 to -0.73 m/s^2 (2026-12-16 gravity
+#   audit). For full-gravity timing, append env.curriculum.gravity=null after env.sim.physics.num_substeps=... below.
 source "$(dirname "$0")/common.sh"
 TASK=$1 IT=$2 CK=$3 NAME=${4:-time_$(echo $1 | tr 'A-Z' 'a-z')_v$2}
 MOD=""; case $TASK in AC-*) MOD=allegro_cloth/ac_register.py ;; esac
